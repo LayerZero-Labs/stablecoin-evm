@@ -1,6 +1,9 @@
 const { execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { getCreate2Address, isHexString, keccak256 } = require("ethers");
+
+const CREATE2_DEPLOYER = "0x4e59b44847b379578588920ca78fbf26c0b4956c";
 
 function fail(message) {
   throw new Error(message);
@@ -35,15 +38,38 @@ function validateRpcUrl(rpcUrl) {
   }
 }
 
+function creationReceiptAddress(transaction, receipt) {
+  if (transaction.transactionType === "CREATE") {
+    return receipt.contractAddress;
+  }
+
+  const { to, input } = transaction.transaction ?? {};
+  if (
+    to?.toLowerCase() !== CREATE2_DEPLOYER ||
+    receipt.to?.toLowerCase() !== CREATE2_DEPLOYER ||
+    !isHexString(input, true) ||
+    input.length <= 66
+  ) {
+    return;
+  }
+
+  // The deployer takes a 32-byte salt followed by the initcode and reverts
+  // if CREATE2 fails. The outer receipt has no contractAddress field.
+  const salt = input.slice(0, 66);
+  const initcode = `0x${input.slice(66)}`;
+  return getCreate2Address(CREATE2_DEPLOYER, salt, keccak256(initcode));
+}
+
 function successfulCreation(transactions, receipts, contractName) {
   const matchingTransactions = transactions.filter(
     (transaction) =>
-      transaction.transactionType === "CREATE" &&
-      transaction.contractName === contractName
+      transaction.contractName === contractName &&
+      (transaction.transactionType === "CREATE" ||
+        transaction.transactionType === "CREATE2")
   );
 
   if (matchingTransactions.length !== 1) {
-    fail(`Expected one CREATE transaction for ${contractName}`);
+    fail(`Expected one creation transaction for ${contractName}`);
   }
 
   const transaction = matchingTransactions[0];
@@ -54,17 +80,24 @@ function successfulCreation(transactions, receipts, contractName) {
     typeof transactionHash !== "string" ||
     typeof contractAddress !== "string"
   ) {
-    fail(`Invalid CREATE transaction for ${contractName}`);
+    fail(`Invalid creation transaction for ${contractName}`);
   }
 
-  const matchingReceipts = receipts.filter(
-    (receipt) =>
-      typeof receipt.transactionHash === "string" &&
-      typeof receipt.contractAddress === "string" &&
-      receipt.transactionHash.toLowerCase() === transactionHash.toLowerCase() &&
-      receipt.contractAddress.toLowerCase() === contractAddress.toLowerCase() &&
-      receipt.status === "0x1"
-  );
+  const matchingReceipts = receipts.filter((receipt) => {
+    if (
+      receipt.status !== "0x1" ||
+      typeof receipt.transactionHash !== "string" ||
+      receipt.transactionHash.toLowerCase() !== transactionHash.toLowerCase()
+    ) {
+      return false;
+    }
+
+    const receiptAddress = creationReceiptAddress(transaction, receipt);
+    return (
+      typeof receiptAddress === "string" &&
+      receiptAddress.toLowerCase() === contractAddress.toLowerCase()
+    );
+  });
 
   if (matchingReceipts.length !== 1) {
     fail(`Missing successful creation receipt for ${contractName}`);
