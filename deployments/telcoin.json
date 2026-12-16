@@ -1,0 +1,19 @@
+{
+  "SignatureChecker": {
+    "contractAddress": "0xd8c18dff37e21f3b34c5034ec37215a5156715bd",
+    "contractCreationTxHash": "0xd4fd5dcf3af31a429f8c47646b02986e108614c3fc89c13cf039e4a83a14041d"
+  },
+  "FiatTokenV2_2": {
+    "contractAddress": "0x0ceb237e109ee22374a567c6b09f373c73fa4cbb",
+    "contractCreationTxHash": "0xa24b247224badd1e91eed7815db01bcaa0f074c0db7a9149f3d899e0cb102687"
+  },
+  "FiatTokenProxy": {
+    "contractAddress": "0x8a2b28364102bea189d99a475c494330ef2bdd0b",
+    "contractCreationTxHash": "0x4ab4b94e0c7997ab328b86e63c38668c73f60ba6e20dd02d7bb66c81af66f7d0"
+  },
+  "ProxyAdmin": {
+    "contractAddress": "0xda6087e69c51e7d31b6dbad276a3c44703dfdcad",
+    "contractCreationTxHash": "0x235cd373936ad0bac11f9168540cbec7db7df46b37af9b6a381bb52aff378b55"
+  },
+  "rpcUrl": "https://rpc.oprail.com"
+}
