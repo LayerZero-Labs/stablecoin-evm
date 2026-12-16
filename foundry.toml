@@ -41,6 +41,7 @@ extra-output-files = [
 [rpc_endpoints]
 testnet = "${TESTNET_RPC_URL}"
 mainnet = "${MAINNET_RPC_URL}"
+telcoin = "https://rpc.oprail.com"
 
 
 [etherscan]
