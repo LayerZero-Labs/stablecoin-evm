@@ -14,6 +14,15 @@ function requireArray(value, name) {
   return value;
 }
 
+function validateChainName(chainName) {
+  if (
+    typeof chainName !== "string" ||
+    !/^[a-z0-9][a-z0-9_-]*$/.test(chainName)
+  ) {
+    fail(`Invalid chain name: ${chainName}`);
+  }
+}
+
 function validateRpcUrl(rpcUrl) {
   let parsedUrl;
 
@@ -118,9 +127,7 @@ function main() {
     fail("Usage: make gen-info Chain=<chain-name>");
   }
 
-  if (!/^[a-z0-9][a-z0-9_-]*$/.test(chainName)) {
-    fail(`Invalid chain name: ${chainName}`);
-  }
+  validateChainName(chainName);
 
   if (!rpcUrl) {
     fail("RPC_URL must be set in .env");
@@ -176,4 +183,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildDeploymentInfo, validateRpcUrl };
+module.exports = { buildDeploymentInfo, validateChainName, validateRpcUrl };

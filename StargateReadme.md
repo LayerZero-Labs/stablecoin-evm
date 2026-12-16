@@ -108,6 +108,18 @@ fails and you use Hardhat to verify the contracts manually.
    will need to verify the contracts manually later.
 3. Check in the block explorer that the contracts were deployed and verified.
 
+For Telcoin, run:
+
+```sh
+make deploy-verify Chain=telcoin VERIFIER=sourcify
+```
+
+This broadcasts the deployment, generates `deployments/telcoin.json`, and
+submits all four contracts to Sourcify v2. If the deployment is confirmed and
+verification needs a retry, run `make verify-sourcify Chain=telcoin` using the
+generated manifest. This target submits source for public verification and does
+not broadcast transactions.
+
 ### 5. Generate the deployment information
 
 Run the following command, replacing `opn` with the chain name:

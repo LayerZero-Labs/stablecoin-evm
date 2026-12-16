@@ -4,7 +4,7 @@ export
 GREEN := \033[0;32m
 RESET := \033[0m
 
-.PHONY: d deploy-verify deploy verify gen-info gen verify-mainnet clean-verification-artifacts full-verify
+.PHONY: d deploy-verify deploy verify gen-info gen verify-mainnet clean-verification-artifacts full-verify verify-sourcify
 
 # fill the rpc url and etherscan api key
 # !need to  test the scripts and fix them on the next deployment
@@ -12,7 +12,17 @@ d:
 	forge script scripts/deploy/deploy-fiat-token.s.sol --gas-estimate-multiplier $(GAS_MULTIPLIER) --rpc-url $(RPC_URL) -vvvv
 
 deploy-verify:
+ifeq ($(VERIFIER),sourcify)
+	@node ./scripts/deploy/verify-sourcify.js --check
+	forge script scripts/deploy/deploy-fiat-token.s.sol -vvvv --gas-estimate-multiplier $(GAS_MULTIPLIER) --rpc-url $(RPC_URL) --broadcast --slow
+	@$(MAKE) --no-print-directory gen-info
+	@$(MAKE) --no-print-directory verify-sourcify
+else
 	forge script scripts/deploy/deploy-fiat-token.s.sol -vvvv --gas-estimate-multiplier $(GAS_MULTIPLIER) --rpc-url $(RPC_URL) --etherscan-api-key $(ETHERSCAN_KEY) --verifier $(VERIFIER) --verify --verifier-url $(VERIFIER_URL) --broadcast
+endif
+
+verify-sourcify:
+	@node ./scripts/deploy/verify-sourcify.js
 
 deploy:
 	forge script scripts/deploy/deploy-fiat-token.s.sol -vvvv --rpc-url $(RPC_URL) --broadcast
