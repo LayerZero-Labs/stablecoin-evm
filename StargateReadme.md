@@ -104,21 +104,27 @@ fails and you use Hardhat to verify the contracts manually.
 ### 4. Deploy the contracts
 
 1. Run `make d` to check that everything works.
-2. Run `make deploy-verify` or `make deploy`. If you only run `make deploy`, you
-   will need to verify the contracts manually later.
+2. Run `make deploy-verify` to deploy and verify the contracts in one command.
+   To verify an existing deployment, use `make verify`.
 3. Check in the block explorer that the contracts were deployed and verified.
 
-For Telcoin, run:
+For Telcoin, set these values in `.env`. Adjust `SOURCIFY_FORGE` to point to an
+installed Forge v1.8.3 or newer with Sourcify v2 support. The deployment still
+uses the Forge binary on `PATH`.
 
-```sh
-make deploy-verify Chain=telcoin VERIFIER=sourcify
+```dotenv
+Chain=telcoin
+RPC_URL=https://rpc.oprail.com
+VERIFIER=sourcify
+VERIFIER_URL=https://sourcify.dev/server
+ETHERSCAN_KEY=
+SOURCIFY_FORGE=$(HOME)/.foundry/versions/v1.8.3/forge
 ```
 
-This broadcasts the deployment, generates `deployments/telcoin.json`, and
-submits all four contracts to Sourcify v2. If the deployment is confirmed and
-verification needs a retry, run `make verify-sourcify Chain=telcoin` using the
-generated manifest. This target submits source for public verification and does
-not broadcast transactions.
+`make deploy-verify` broadcasts the deployment, generates
+`deployments/telcoin.json`, and calls `make verify` for all four contracts. If
+verification needs a retry, run `make verify` again. If you originally ran
+`make deploy`, run `make gen-info` first to generate the manifest.
 
 ### 5. Generate the deployment information
 
