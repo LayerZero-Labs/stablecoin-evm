@@ -4,6 +4,8 @@ const path = require("path");
 const { getCreate2Address, isHexString, keccak256 } = require("ethers");
 
 const CREATE2_DEPLOYER = "0x4e59b44847b379578588920ca78fbf26c0b4956c";
+const SIGNATURE_CHECKER_LINK =
+  "contracts/util/SignatureChecker.sol:SignatureChecker:";
 
 function fail(message) {
   throw new Error(message);
@@ -60,12 +62,33 @@ function creationReceiptAddress(transaction, receipt) {
   return getCreate2Address(CREATE2_DEPLOYER, salt, keccak256(initcode));
 }
 
+function isCreationFor(transaction, contractName) {
+  return (
+    transaction.contractName === contractName &&
+    (transaction.transactionType === "CREATE" ||
+      transaction.transactionType === "CREATE2")
+  );
+}
+
+function matchesCreationReceipt(transaction, receipt) {
+  if (
+    receipt.status !== "0x1" ||
+    typeof receipt.transactionHash !== "string" ||
+    receipt.transactionHash.toLowerCase() !== transaction.hash.toLowerCase()
+  ) {
+    return false;
+  }
+
+  const receiptAddress = creationReceiptAddress(transaction, receipt);
+  return (
+    typeof receiptAddress === "string" &&
+    receiptAddress.toLowerCase() === transaction.contractAddress.toLowerCase()
+  );
+}
+
 function successfulCreation(transactions, receipts, contractName) {
-  const matchingTransactions = transactions.filter(
-    (transaction) =>
-      transaction.contractName === contractName &&
-      (transaction.transactionType === "CREATE" ||
-        transaction.transactionType === "CREATE2")
+  const matchingTransactions = transactions.filter((transaction) =>
+    isCreationFor(transaction, contractName)
   );
 
   if (matchingTransactions.length !== 1) {
@@ -83,21 +106,9 @@ function successfulCreation(transactions, receipts, contractName) {
     fail(`Invalid creation transaction for ${contractName}`);
   }
 
-  const matchingReceipts = receipts.filter((receipt) => {
-    if (
-      receipt.status !== "0x1" ||
-      typeof receipt.transactionHash !== "string" ||
-      receipt.transactionHash.toLowerCase() !== transactionHash.toLowerCase()
-    ) {
-      return false;
-    }
-
-    const receiptAddress = creationReceiptAddress(transaction, receipt);
-    return (
-      typeof receiptAddress === "string" &&
-      receiptAddress.toLowerCase() === contractAddress.toLowerCase()
-    );
-  });
+  const matchingReceipts = receipts.filter((receipt) =>
+    matchesCreationReceipt(transaction, receipt)
+  );
 
   if (matchingReceipts.length !== 1) {
     fail(`Missing successful creation receipt for ${contractName}`);
@@ -109,7 +120,45 @@ function successfulCreation(transactions, receipts, contractName) {
   };
 }
 
-function buildDeploymentInfo(broadcast, rpcUrl) {
+function signatureCheckerCreation(broadcast, previousBroadcasts) {
+  const contractName = "SignatureChecker";
+  if (broadcast.transactions.some((tx) => isCreationFor(tx, contractName))) {
+    return successfulCreation(
+      broadcast.transactions,
+      broadcast.receipts,
+      contractName
+    );
+  }
+
+  // Forge reuses the deterministic library if an earlier run deployed it.
+  const linkedAddress = broadcast.libraries
+    ?.find((library) => library.startsWith(SIGNATURE_CHECKER_LINK))
+    ?.slice(SIGNATURE_CHECKER_LINK.length)
+    .toLowerCase();
+
+  if (!linkedAddress) {
+    fail(`Missing the linked ${contractName} address in the broadcast`);
+  }
+
+  for (const previous of previousBroadcasts) {
+    const transactions = previous.transactions.filter(
+      (tx) =>
+        isCreationFor(tx, contractName) &&
+        tx.contractAddress?.toLowerCase() === linkedAddress &&
+        typeof tx.hash === "string" &&
+        previous.receipts.some((receipt) => matchesCreationReceipt(tx, receipt))
+    );
+    if (transactions.length > 0) {
+      return successfulCreation(transactions, previous.receipts, contractName);
+    }
+  }
+
+  fail(
+    `No confirmed creation of linked ${contractName} ${linkedAddress} in earlier broadcasts`
+  );
+}
+
+function buildDeploymentInfo(broadcast, rpcUrl, previousBroadcasts = []) {
   const transactions = requireArray(broadcast.transactions, "transactions");
   const receipts = requireArray(broadcast.receipts, "receipts");
   const pending = requireArray(broadcast.pending, "pending");
@@ -127,11 +176,7 @@ function buildDeploymentInfo(broadcast, rpcUrl) {
   }
 
   return {
-    SignatureChecker: successfulCreation(
-      transactions,
-      receipts,
-      "SignatureChecker"
-    ),
+    SignatureChecker: signatureCheckerCreation(broadcast, previousBroadcasts),
     FiatTokenV2_2: successfulCreation(transactions, receipts, "FiatTokenV2_2"),
     FiatTokenProxy: successfulCreation(
       transactions,
@@ -141,6 +186,22 @@ function buildDeploymentInfo(broadcast, rpcUrl) {
     ProxyAdmin: successfulCreation(transactions, receipts, "ProxyAdmin"),
     rpcUrl,
   };
+}
+
+function* getPreviousBroadcasts(broadcastDirectory, latest) {
+  for (const name of fs.readdirSync(broadcastDirectory)) {
+    if (!/^run-\d+\.json$/.test(name)) continue;
+
+    const broadcast = JSON.parse(
+      fs.readFileSync(path.join(broadcastDirectory, name), "utf8")
+    );
+    if (
+      broadcast.chain === latest.chain &&
+      broadcast.timestamp < latest.timestamp
+    ) {
+      yield broadcast;
+    }
+  }
 }
 
 function main() {
@@ -187,7 +248,11 @@ function main() {
   }
 
   const broadcast = JSON.parse(broadcastContents);
-  const deploymentInfo = buildDeploymentInfo(broadcast, rpcUrl);
+  const deploymentInfo = buildDeploymentInfo(
+    broadcast,
+    rpcUrl,
+    getPreviousBroadcasts(path.dirname(broadcastFile), broadcast)
+  );
   const output = `${JSON.stringify(deploymentInfo, null, 2)}\n`;
   const deploymentFile = path.join(
     repoRoot,
