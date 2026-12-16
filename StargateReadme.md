@@ -116,7 +116,7 @@ uses the Forge binary on `PATH`.
 Chain=telcoin
 RPC_URL=https://rpc.oprail.com
 VERIFIER=sourcify
-VERIFIER_URL=https://sourcify.dev/server
+VERIFIER_URL=https://sourcify.dev/server/
 ETHERSCAN_KEY=
 SOURCIFY_FORGE=$(HOME)/.foundry/versions/v1.8.3/forge
 ```
